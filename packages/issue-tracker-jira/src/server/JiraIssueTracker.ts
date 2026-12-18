@@ -66,12 +66,12 @@ const CAPABILITIES: IssueCapabilities = {
   internalComments: true,
 };
 
-const EVERYTHING: IssueViewerPermissions = {
-  setState: true,
-  comment: true,
-  edit: true,
-  labels: true,
-  assignees: true,
+const NO_PERMISSIONS: IssueViewerPermissions = {
+  setState: false,
+  comment: false,
+  edit: false,
+  labels: false,
+  assignees: false,
 };
 
 const COMMENTS_PAGE = 50;
@@ -419,7 +419,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           viewer: me === null ? null : toActor(me).login,
           viewerPermissions:
             allowed === null
-              ? EVERYTHING
+              ? NO_PERMISSIONS
               : {
                   setState: allowed["TRANSITION_ISSUES"] === true,
                   comment: allowed["ADD_COMMENTS"] === true,

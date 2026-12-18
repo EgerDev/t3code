@@ -315,6 +315,25 @@ describe("JiraIssueTracker", () => {
         ["assigned", "Theo"],
         ["renamed", "Issue ENG-7"],
       ]);
+
+      // A failed permissions probe must fail closed instead of advertising full write access.
+      const deniedPermissions = fakeJira({
+        "GET /rest/api/3/myself": () => JULIUS,
+        "GET /rest/api/3/issue/ENG-7": () => issue("ENG-7"),
+        "GET /rest/api/3/issue/ENG-7/comment": () => ({ total: 0, comments: [] }),
+        "GET /rest/api/3/mypermissions": () => new Response("Forbidden", { status: 403 }),
+      });
+      const fallbackDetail = yield* (yield* deniedPermissions.tracker).getIssue({
+        ...target,
+        key: "ENG-7",
+      });
+      expect(fallbackDetail.viewerPermissions).toEqual({
+        setState: false,
+        comment: false,
+        edit: false,
+        labels: false,
+        assignees: false,
+      });
     }),
   );
 
