@@ -238,8 +238,7 @@ const runFixedDrivesWorker = Effect.fn("resourceTelemetry.runWindowsFixedDrivesW
     worker.once("exit", onExit);
 
     try {
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
-      worker.postMessage(requestId);
+      worker.postMessage(requestId, []);
     } catch {
       if (pooledWorkers.get(gate)?.worker === worker) {
         pooledWorkers.delete(gate);
