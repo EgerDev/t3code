@@ -188,10 +188,34 @@ const fail = (
 const hasCode = (errors: ReadonlyArray<GraphQLClientError.GraphQLError>, code: string) =>
   errors.some((error) => error.extensions?.["code"] === code);
 
+const RATE_LIMIT_BUCKETS = [
+  ["x-ratelimit-requests-remaining", "x-ratelimit-requests-reset"],
+  ["x-ratelimit-complexity-remaining", "x-ratelimit-complexity-reset"],
+  ["x-ratelimit-endpoint-requests-remaining", "x-ratelimit-endpoint-requests-reset"],
+] as const;
+
 /** Linear's reset headers are UTC epoch milliseconds, not the seconds-from-now of `Retry-After`. */
 function resetAtFromHeader(value: string | undefined, now: number): number | undefined {
   const resetAt = /^\d+$/u.test(value?.trim() ?? "") ? Number(value) : Number.NaN;
   return Number.isSafeInteger(resetAt) && resetAt > now ? resetAt : undefined;
+}
+
+/** Prefer the reset header of an exhausted bucket; Linear sends request and complexity headers together. */
+function rateLimitRetryAt(
+  headers: Readonly<Record<string, string | undefined>>,
+  now: number,
+): number | undefined {
+  let exhaustedReset: number | undefined;
+  let anyReset: number | undefined;
+  for (const [remainingHeader, resetHeader] of RATE_LIMIT_BUCKETS) {
+    const resetAt = resetAtFromHeader(headers[resetHeader], now);
+    if (resetAt === undefined) continue;
+    anyReset = anyReset === undefined ? resetAt : Math.max(anyReset, resetAt);
+    if (headers[remainingHeader]?.trim() === "0") {
+      exhaustedReset = exhaustedReset === undefined ? resetAt : Math.max(exhaustedReset, resetAt);
+    }
+  }
+  return exhaustedReset ?? anyReset;
 }
 
 /** Linear's answer as the tracker's error. Linear writes its messages for people. */
@@ -207,10 +231,7 @@ const toTrackerError = (
   const errors = reason._tag === "ResponseError" ? reason.errors : [];
   const headers = reason.headers ?? Headers.empty;
   if (reason.status === 429 || hasCode(errors, "RATELIMITED")) {
-    const retryAt = resetAtFromHeader(
-      headers["x-ratelimit-requests-reset"] ?? headers["x-ratelimit-complexity-reset"],
-      now,
-    );
+    const retryAt = rateLimitRetryAt(headers, now);
     return fail(
       operation,
       "rate-limited",

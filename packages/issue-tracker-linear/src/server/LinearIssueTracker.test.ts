@@ -263,6 +263,42 @@ describe("LinearIssueTracker", () => {
         }),
       );
       expect([refused.reason, refused.retryAt]).toEqual(["rate-limited", resetAt]);
+
+      // When complexity is exhausted while requests remain, pick the complexity reset timestamp.
+      const complexityResetAt = resetAt + 60_000;
+      const complexityLimited = fakeLinear({
+        T3Issues: () =>
+          new Response(
+            JSON.stringify({
+              errors: [
+                { message: "Complexity limit exceeded", extensions: { code: "RATELIMITED" } },
+              ],
+            }),
+            {
+              status: 400,
+              headers: {
+                "content-type": "application/json",
+                "x-ratelimit-requests-remaining": "4900",
+                "x-ratelimit-requests-reset": String(resetAt),
+                "x-ratelimit-complexity-remaining": "0",
+                "x-ratelimit-complexity-reset": String(complexityResetAt),
+              },
+            },
+          ),
+      });
+      const complexityRefused = yield* Effect.flip(
+        (yield* complexityLimited.tracker).listIssues({
+          ...target,
+          state: "open",
+          involvement: "all",
+          sort: "updated",
+          limit: 50,
+        }),
+      );
+      expect([complexityRefused.reason, complexityRefused.retryAt]).toEqual([
+        "rate-limited",
+        complexityResetAt,
+      ]);
     }),
   );
 
