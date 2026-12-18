@@ -121,7 +121,10 @@ describe("GitHubRest", () => {
         (directory) =>
           Effect.promise(() => NodeFSP.rm(directory, { recursive: true, force: true })),
       );
-      const socketPath = NodePath.join(directory, "api.sock");
+      const isWindows = NodePath.sep === "\\";
+      const socketPath = isWindows
+        ? `\\\\.\\pipe\\t3-${NodePath.basename(directory)}`
+        : NodePath.join(directory, "api.sock");
       const requests: Array<{
         method: string | undefined;
         path: string | undefined;
@@ -209,7 +212,9 @@ describe("GitHubRest", () => {
           Effect.promise(
             () =>
               new Promise<void>((resolve, reject) =>
-                server.close((error) => (error ? reject(error) : resolve())),
+                server.listening
+                  ? server.close((error) => (error ? reject(error) : resolve()))
+                  : resolve(),
               ),
           ),
       );
@@ -354,7 +359,13 @@ describe("GitHubRest", () => {
         expect(requests.at(-1)?.body).toContain("query PullRequestByNumber");
         expect(yield* instance.isRepositoryStarred!("github.com", "acme/web")).toBe(true);
         expect(requests.at(-1)?.path).toBe("/user/starred/acme/web");
-        yield* Effect.promise(() => NodeFSP.unlink(socketPath));
+        yield* Effect.promise(() =>
+          isWindows
+            ? new Promise<void>((resolve, reject) =>
+                server.close((error) => (error ? reject(error) : resolve())),
+              )
+            : NodeFSP.unlink(socketPath),
+        );
         const error = yield* Effect.flip(
           rest.rest({ host: "github.com", operation: "user", path: "user" }),
         );
