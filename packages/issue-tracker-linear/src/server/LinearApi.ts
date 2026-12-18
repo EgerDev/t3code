@@ -241,8 +241,11 @@ const toTrackerError = (
       retryAt === undefined ? {} : { retryAt },
     );
   }
-  if (reason.status === 401 || reason.status === 403 || hasCode(errors, "AUTHENTICATION_ERROR")) {
+  if (reason.status === 401 || hasCode(errors, "AUTHENTICATION_ERROR")) {
     return fail(operation, "unauthenticated", "Linear rejected the API key.");
+  }
+  if (reason.status === 403) {
+    return fail(operation, "failed", errors[0]?.message.trim() || "Linear denied access.");
   }
   if (reason._tag === "ResponseError") {
     return fail(operation, "failed", errors[0]?.message.trim() || "Linear refused the request.");

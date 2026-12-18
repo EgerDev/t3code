@@ -301,6 +301,25 @@ describe("LinearIssueTracker", () => {
         "rate-limited",
         complexityResetAt,
       ]);
+
+      // HTTP 403 is a permission denial, not a bad API key.
+      const forbidden = fakeLinear({
+        T3Issues: () =>
+          new Response(JSON.stringify({ errors: [{ message: "Forbidden" }] }), {
+            status: 403,
+            headers: { "content-type": "application/json" },
+          }),
+      });
+      const denied = yield* Effect.flip(
+        (yield* forbidden.tracker).listIssues({
+          ...target,
+          state: "open",
+          involvement: "all",
+          sort: "updated",
+          limit: 50,
+        }),
+      );
+      expect(denied.reason).toBe("failed");
     }),
   );
 
