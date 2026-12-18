@@ -3,6 +3,7 @@
  * `LinearApi.graphql` and their client is generated (`vp run generate`). A rate-limit refusal
  * arrives as HTTP 429 or as a `RATELIMITED` GraphQL error on a 400; both map to `rate-limited`.
  */
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -55,6 +56,7 @@ export type LinearHistoryEntry = IssueHistory;
 
 export const KIND = LINEAR_KIND;
 const DEFAULT_API_URL = "https://api.linear.app/graphql";
+const REQUEST_TIMEOUT = "30 seconds";
 
 const LinearApiConfig = Config.all({
   apiUrl: Config.String("T3CODE_LINEAR_API_URL").pipe(Config.withDefault(DEFAULT_API_URL)),
@@ -301,10 +303,15 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ "linear.operation": operation });
     const key = token ?? (yield* storedToken(operation));
     return yield* run(client).pipe(
+      Effect.timeout(REQUEST_TIMEOUT),
       Effect.catch((error) =>
-        Effect.flatMap(Clock.currentTimeMillis, (now) =>
-          Effect.fail(toTrackerError(operation, error, now)),
-        ),
+        Cause.isTimeoutError(error)
+          ? Effect.fail(
+              fail(operation, "failed", "Linear did not respond in time.", { cause: error }),
+            )
+          : Effect.flatMap(Clock.currentTimeMillis, (now) =>
+              Effect.fail(toTrackerError(operation, error, now)),
+            ),
       ),
       Effect.provideService(LinearToken, key),
     );

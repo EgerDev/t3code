@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { IssueTrackerKind } from "@t3tools/contracts";
 import type { StandaloneIssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
@@ -550,6 +552,38 @@ describe("LinearIssueTracker", () => {
         { stateId: "st_canceled" },
         { stateId: "st_todo" },
       ]);
+    }),
+  );
+
+  it.effect("times out a stalled Linear GraphQL request after 30 seconds", () =>
+    Effect.gen(function* () {
+      const stalledClient = HttpClient.make(() => Effect.never);
+      const tracker = yield* LinearIssueTracker.make.pipe(
+        Effect.provide(
+          LinearApi.layer.pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, stalledClient)),
+            Layer.provide(
+              Layer.succeed(IssueTrackerHost.IssueTrackerHost, {
+                credentials: {
+                  get: () =>
+                    Effect.succeedSome({
+                      kind: IssueTrackerKind.make("linear"),
+                      token: "lin_api_stored",
+                      fields: {},
+                    }),
+                },
+              }),
+            ),
+          ),
+        ),
+      );
+      const fiber = yield* Effect.forkChild(
+        Effect.flip(tracker.getViewer({ cwd: "/repo", host: "linear.app" })),
+      );
+      yield* TestClock.adjust("30 seconds");
+      const error = yield* Fiber.join(fiber);
+      expect(error.reason).toBe("failed");
+      expect(error.detail).toContain("did not respond in time");
     }),
   );
 });
