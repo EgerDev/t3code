@@ -14,7 +14,7 @@ permissions: {}
 jobs:
   sync:
     name: Sync issue labels
-    runs-on: ubuntu-24.04
+    runs-on: instabox-medium
     permissions:
       issues: write
     steps:
